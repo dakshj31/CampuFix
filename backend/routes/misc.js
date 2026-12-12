@@ -8,8 +8,7 @@ const fetch = require('node-fetch');
 const { db, uuidv4 } = require('../db/sqliteDb');
 const { authMiddleware, requireRole } = require('../middleware/auth');
 const { BUILDING_FLOORS, BUILDINGS, COMPLAINT_TYPES } = require('../config/locationConfig');
-
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:5001';
+const { getAiServiceUrl } = require('../config/aiConfig');
 
 // ── Notifications ─────────────────────────────────────────────────────────────
 router.get('/notifications', authMiddleware, (req, res) => {
@@ -150,7 +149,7 @@ router.get('/ai/metrics', authMiddleware, requireRole('admin', 'staff'), async (
   `).all();
 
   try {
-    const aiRes = await fetch(`${AI_SERVICE_URL}/metrics`, { timeout: 4000 });
+    const aiRes = await fetch(`${getAiServiceUrl()}/metrics`, { timeout: 4000 });
     const metrics = aiRes.ok ? await aiRes.json() : { error: 'AI metrics unavailable' };
     res.json({ online: aiRes.ok, metrics, corrections });
   } catch (err) {
@@ -162,7 +161,7 @@ router.post('/ai/sandbox', authMiddleware, requireRole('admin', 'staff'), async 
   const { text = '', location = '' } = req.body;
   if (!text.trim()) return res.status(400).json({ error: 'text is required' });
   try {
-    const aiRes = await fetch(`${AI_SERVICE_URL}/classify`, {
+    const aiRes = await fetch(`${getAiServiceUrl()}/classify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: text.trim(), location }),
@@ -178,7 +177,7 @@ router.post('/ai/sandbox', authMiddleware, requireRole('admin', 'staff'), async 
 router.post('/ai/retrain', authMiddleware, requireRole('admin'), async (req, res) => {
   const pending = db.prepare('SELECT id, text, corrected_category FROM ai_corrections WHERE used_for_training = 0').all();
   try {
-    const aiRes = await fetch(`${AI_SERVICE_URL}/retrain`, {
+    const aiRes = await fetch(`${getAiServiceUrl()}/retrain`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

@@ -15,8 +15,8 @@ const {
   getComplaintTypeConfig,
   formatLocation,
 } = require('../config/locationConfig');
+const { getAiServiceUrl } = require('../config/aiConfig');
 
-const AI_SERVICE_URL = process.env.AI_SERVICE_URL || 'http://localhost:5001';
 const VALID_STATUSES = ['Submitted', 'In Progress', 'Resolved'];
 const VALID_TRANSITIONS = {
   'Submitted': ['In Progress'],
@@ -120,7 +120,7 @@ async function callAiClassify(description, locationName, complaintType = '') {
   };
   const enrichedText = complaintType ? `${complaintType}: ${description}` : description;
   try {
-    const aiRes = await fetch(`${AI_SERVICE_URL}/classify`, {
+    const aiRes = await fetch(`${getAiServiceUrl()}/classify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: enrichedText, location: locationName || '' }),
@@ -151,7 +151,7 @@ async function callAiSimilar(description, locationName) {
 
     if (!openRows.length) return [];
 
-    const aiRes = await fetch(`${AI_SERVICE_URL}/similar`, {
+    const aiRes = await fetch(`${getAiServiceUrl()}/similar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -180,7 +180,7 @@ async function callAiSimilar(description, locationName) {
 
 async function callAiSentiment(comment, rating) {
   try {
-    const aiRes = await fetch(`${AI_SERVICE_URL}/sentiment`, {
+    const aiRes = await fetch(`${getAiServiceUrl()}/sentiment`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: comment || '', rating }),

@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+
+# Environment & Secrets
+.env
+*.env
+!.env.example
+
+# Databases & Logs
+backend/db/*.db
+backend/db/*.db-wal
+backend/db/*.db-shm
+*.log
+
+# Python caches
+ai_service/__pycache__/
+ai_service/.pytest_cache/
+ai_service/extra_samples.json
+
+# Production build output (generated during deploy)
+frontend/build/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

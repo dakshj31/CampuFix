@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import axios from 'axios';
 
+if (process.env.REACT_APP_API_URL) {
+  axios.defaults.baseURL = process.env.REACT_APP_API_URL;
+}
+
 // Register global auth interceptor once
 axios.interceptors.request.use(cfg => {
   const t = localStorage.getItem('cf_token');
