@@ -5,6 +5,7 @@ benchmarks against MultinomialNB on a stratified 80/20 test split,
 and exports model.joblib + model_metrics.json.
 """
 
+import inspect
 import json
 import os
 import re
@@ -99,7 +100,9 @@ def build_pipeline(clf_name: str = "logreg") -> Pipeline:
     if clf_name == "nb":
         clf = MultinomialNB(alpha=0.5)
     else:
-        clf = LogisticRegression(max_iter=1000, alpha=0.25, random_state=42)
+        lr_params = inspect.signature(LogisticRegression.__init__).parameters
+        reg_kw = {"alpha": 0.25} if "alpha" in lr_params else {"C": 4.0}
+        clf = LogisticRegression(max_iter=1000, random_state=42, **reg_kw)
     return Pipeline([("tfidf", vectorizer), ("clf", clf)])
 
 

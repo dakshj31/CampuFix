@@ -1,6 +1,6 @@
 {
   "model_type": "TF-IDF (1-2 grams) + Logistic Regression",
-  "trained_at": "2026-12-12T07:16:35.349870+00:00",
+  "trained_at": "2026-12-12T15:40:40.129521+00:00",
   "total_samples": 245,
   "base_samples": 245,
   "admin_retrained_samples": 0,
