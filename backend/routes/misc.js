@@ -149,7 +149,7 @@ router.get('/ai/metrics', authMiddleware, requireRole('admin', 'staff'), async (
   `).all();
 
   try {
-    const aiRes = await fetch(`${getAiServiceUrl()}/metrics`, { timeout: 4000 });
+    const aiRes = await fetch(`${getAiServiceUrl()}/metrics`, { timeout: 12000 });
     const metrics = aiRes.ok ? await aiRes.json() : { error: 'AI metrics unavailable' };
     res.json({ online: aiRes.ok, metrics, corrections });
   } catch (err) {

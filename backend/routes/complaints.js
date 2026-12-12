@@ -124,7 +124,7 @@ async function callAiClassify(description, locationName, complaintType = '') {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: enrichedText, location: locationName || '' }),
-      timeout: 5000,
+      timeout: 12000,
     });
     if (aiRes.ok) {
       const data = await aiRes.json();

@@ -28,7 +28,7 @@ app.get('/health', async (req, res) => {
   const aiUrl = getAiServiceUrl();
   let aiStatus = 'unreachable';
   try {
-    const r = await fetch(`${aiUrl}/health`, { timeout: 2500 });
+    const r = await fetch(`${aiUrl}/health`, { timeout: 10000 });
     if (r.ok) aiStatus = 'ok';
   } catch {
     aiStatus = 'unreachable';
