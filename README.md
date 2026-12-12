@@ -53,7 +53,7 @@ npm install
 npm start
 ```
 
-Open **http://localhost:3000**
+Open **https://campusfix-web-50ju.onrender.com/login**
 
 ---
 
