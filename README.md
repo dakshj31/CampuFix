@@ -9,118 +9,75 @@
 
 ```
 campusfix/
-├── frontend/        → React app (port 3000)
-├── backend/         → Node.js + Express API (port 4000)
-└── ai_service/      → Python Flask AI classifier (port 5001)
+├── frontend/        → React 18 SPA (port 3000)
+├── backend/         → Node.js + Express + Persistent SQLite DB (port 4000)
+└── ai_service/      → Python Flask + Scikit-Learn ML Service (port 5001)
 ```
 
-### Flow
-```
-React UI → Node.js Backend (4000) → Python AI Service (5001)
-                                  → In-Memory DB
-```
+---
+
+## 🤖 AI / ML Capabilities
+
+1. **Supervised NLP Classifier (`train.py`, `classifier.py`)**:
+   - Trained on 245 labeled campus complaints across 7 categories using **TF-IDF (1–2 grams)** + **Logistic Regression** (benchmarked against Multinomial Naive Bayes).
+   - Held-out 80/20 test accuracy: **91.8%** | 5-Fold Cross-Validation: **91.8%**.
+2. **Explainable AI (XAI)**: Extracts the exact top TF-IDF n-grams driving each classification.
+3. **Live AI Copilot Preview**: Real-time analysis while typing before submission.
+4. **Duplicate Complaint Detection**: TF-IDF Cosine Similarity against open tickets.
+5. **Context-Aware Priority & SLA Engine**: Detects urgency words (`exam`, `sparking`, `leakage`, `burst`), critical locations, and safety categories.
+6. **AI Feedback Sentiment Analysis**: Negation-aware sentiment scoring (`Positive` / `Neutral` / `Negative`) on student reviews.
+7. **Human-in-the-Loop Retraining**: Admin category corrections are logged in SQLite and fed back into the ML pipeline via **AI Model Lab**.
+8. **Confidence Fallback**: Low-confidence or unrecognized text automatically sets `needs_manual_routing = true`.
 
 ---
 
 ## 🚀 Quick Start
 
-### Step 1: AI Service (Python)
+Double-click **`START.bat`**, or run manually:
+
 ```bash
+# Terminal 1: Python AI Service
 cd ai_service
 pip install -r requirements.txt
+python train.py
 python app.py
-# Running at http://localhost:5001
-```
 
-### Step 2: Backend (Node.js)
-```bash
+# Terminal 2: Node.js Backend
 cd backend
 npm install
 node index.js
-# Running at http://localhost:4000
-```
 
-### Step 3: Frontend (React)
-```bash
+# Terminal 3: React Frontend
 cd frontend
 npm install
 npm start
-# Opens at http://localhost:3000
 ```
+
+Open **http://localhost:3000**
 
 ---
 
 ## 🔑 Demo Accounts
 
-| Role    | Email                 | Password    |
-|---------|-----------------------|-------------|
-| Student | student@kiet.edu      | student123  |
-| Staff   | staff@kiet.edu        | staff123    |
-| Admin   | admin@kiet.edu        | admin123    |
+| Role | Email | Password |
+|---|---|---|
+| 🧑‍🎓 Student | `student@kiet.edu` | `student123` |
+| 👩‍🏫 Faculty | `faculty@kiet.edu` | `faculty123` |
+| 💻 IT Staff | `staff@kiet.edu` | `staff123` |
+| 🔧 Maintenance Staff | `maintenance@kiet.edu` | `staff123` |
+| 🛡 Admin | `admin@kiet.edu` | `admin123` |
 
 ---
 
-## ✅ Features (Prototype)
+## 🧪 Running Automated Tests
 
-| Feature | Description |
-|---------|-------------|
-| 🔐 Auth | Register/Login with JWT, role-based (student/staff/admin) |
-| ➕ New Complaint | Free-text + location picker, AI classification |
-| 🤖 AI Classification | Category, priority, department auto-detection |
-| 📋 Complaint Tracking | Submitted → In Progress → Resolved status flow |
-| 🔔 Notifications | In-app alerts on status changes |
-| ⭐ Feedback | Rate resolved complaints (1-5 stars) |
-| 📊 Analytics | Charts: by category, status, priority, department |
-| 🛡 Admin Panel | Filter, view, assign, override AI routing |
+```bash
+# Python AI tests
+cd ai_service && pytest -v
 
-## 📡 API Endpoints
+# Backend API & workflow tests
+cd backend && npm test
 
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| POST | `/api/auth/register` | Public | Register new user |
-| POST | `/api/auth/login` | Public | Login, receive JWT |
-| GET | `/api/complaints` | JWT | List complaints |
-| POST | `/api/complaints` | JWT | Submit complaint |
-| GET | `/api/complaints/:id` | JWT | Complaint details + history |
-| PATCH | `/api/complaints/:id/status` | Staff/Admin | Update status |
-| PATCH | `/api/complaints/:id/assign` | Admin | Override AI routing |
-| POST | `/api/complaints/:id/feedback` | Student | Submit rating |
-| GET | `/api/notifications` | JWT | List notifications |
-| GET | `/api/analytics` | Staff/Admin | Analytics data |
-| GET | `/api/locations` | JWT | Campus locations |
-
-## 🤖 AI Service Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | Health check |
-| POST | `/classify` | Classify complaint text |
-
-**Request:**
-```json
-{ "text": "WiFi not working in lab", "location": "Block A Lab" }
+# Frontend production build check
+cd frontend && npm run build
 ```
-
-**Response:**
-```json
-{
-  "category": "Wi-Fi / Network",
-  "priority": "High",
-  "department": "IT Department",
-  "confidence": 0.87,
-  "needs_manual_routing": false
-}
-```
-
-## 🏷 AI Categories
-
-| Category | Department |
-|----------|------------|
-| Wi-Fi / Network | IT Department |
-| Projector / AV | IT Department |
-| AC / Cooling | Maintenance |
-| Electrical | Maintenance |
-| Furniture | Maintenance |
-| Water / Plumbing | Maintenance |
-| Cleanliness | Administration |
-| Other | Administration |

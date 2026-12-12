@@ -1,6 +1,13 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import axios from 'axios';
 
+// Register global auth interceptor once
+axios.interceptors.request.use(cfg => {
+  const t = localStorage.getItem('cf_token');
+  if (t) cfg.headers.Authorization = `Bearer ${t}`;
+  return cfg;
+});
+
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
@@ -17,8 +24,8 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }, []);
 
-  const register = useCallback(async (name, email, password, role) => {
-    const res = await axios.post('/api/auth/register', { name, email, password, role });
+  const register = useCallback(async (payload) => {
+    const res = await axios.post('/api/auth/register', payload);
     localStorage.setItem('cf_token', res.data.token);
     localStorage.setItem('cf_user', JSON.stringify(res.data.user));
     setToken(res.data.token);
@@ -33,13 +40,6 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
-  // Axios interceptor to attach token
-  axios.interceptors.request.use(cfg => {
-    const t = localStorage.getItem('cf_token');
-    if (t) cfg.headers.Authorization = `Bearer ${t}`;
-    return cfg;
-  });
-
   return (
     <AuthContext.Provider value={{ user, token, login, register, logout }}>
       {children}
@@ -47,4 +47,6 @@ export function AuthProvider({ children }) {
   );
 }
 
-export function useAuth() { return useContext(AuthContext); }
+export function useAuth() {
+  return useContext(AuthContext);
+}

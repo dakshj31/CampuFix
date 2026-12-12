@@ -1,214 +1,287 @@
 """
-CampusFix AI Classification Service
-Classifies campus complaints into category, priority and department.
-Uses keyword-based rules + TF-IDF + Naive Bayes for classification.
+CampusFix AI Inference Engine
+Provides:
+1. Supervised ML Classification (Scikit-Learn TF-IDF + LogisticRegression)
+2. Explainable AI (XAI) – top contributing keywords from TF-IDF * model weights
+3. Context-aware Priority & SLA Estimator
+4. Duplicate / Similar Complaint Detector (TF-IDF Cosine Similarity)
+5. Feedback Sentiment Analyzer (Negation-aware lexicon + rating fusion)
 """
 
-import re
 import json
+import os
+import re
 
-# ── Training data ─────────────────────────────────────────────────────────────
-TRAINING_DATA = [
-    # Wi-Fi / Network
-    ("wifi not working in lab", "Wi-Fi / Network"),
-    ("internet is very slow in hostel", "Wi-Fi / Network"),
-    ("no wi-fi connection in classroom", "Wi-Fi / Network"),
-    ("network is down on second floor", "Wi-Fi / Network"),
-    ("router seems to be broken", "Wi-Fi / Network"),
-    ("internet disconnects frequently", "Wi-Fi / Network"),
-    ("cannot connect to college wifi", "Wi-Fi / Network"),
-    ("broadband not working", "Wi-Fi / Network"),
-    ("ethernet port not working in lab", "Wi-Fi / Network"),
-    ("wifi password not working", "Wi-Fi / Network"),
-    # AC / Cooling
-    ("ac not working in classroom", "AC / Cooling"),
-    ("air conditioner is broken", "AC / Cooling"),
-    ("room is very hot ac stopped", "AC / Cooling"),
-    ("cooling system not functioning", "AC / Cooling"),
-    ("ac making loud noise", "AC / Cooling"),
-    ("temperature too high ac off", "AC / Cooling"),
-    ("air conditioning broken in lab", "AC / Cooling"),
-    ("fan not working room too hot", "AC / Cooling"),
-    ("ac remote not working", "AC / Cooling"),
-    ("no cooling in computer lab", "AC / Cooling"),
-    # Projector / AV
-    ("projector not working in class", "Projector / AV"),
-    ("screen is blank projector issue", "Projector / AV"),
-    ("hdmi cable missing projector", "Projector / AV"),
-    ("projector light very dim", "Projector / AV"),
-    ("sound system not working", "Projector / AV"),
-    ("microphone not working in hall", "Projector / AV"),
-    ("smart board broken", "Projector / AV"),
-    ("display panel not switching on", "Projector / AV"),
-    ("no audio from speaker", "Projector / AV"),
-    ("projector remote missing", "Projector / AV"),
-    # Cleanliness
-    ("washroom is very dirty", "Cleanliness"),
-    ("garbage not collected outside hostel", "Cleanliness"),
-    ("bad smell in corridor", "Cleanliness"),
-    ("dustbin overflowing in lobby", "Cleanliness"),
-    ("floor not cleaned in lab", "Cleanliness"),
-    ("toilet not clean", "Cleanliness"),
-    ("mess area dirty after lunch", "Cleanliness"),
-    ("stray dogs inside campus", "Cleanliness"),
-    ("waste not disposed properly", "Cleanliness"),
-    ("cleaning staff not coming", "Cleanliness"),
-    # Electrical
-    ("power cut in hostel block", "Electrical"),
-    ("lights not working in corridor", "Electrical"),
-    ("no electricity in room", "Electrical"),
-    ("switch board broken sparking", "Electrical"),
-    ("tube light flickering", "Electrical"),
-    ("socket not working in lab", "Electrical"),
-    ("generator not starting during power cut", "Electrical"),
-    ("fuse blown in block b", "Electrical"),
-    ("mcb tripping frequently", "Electrical"),
-    ("electric wire exposed dangerous", "Electrical"),
-    # Furniture
-    ("chairs broken in classroom", "Furniture"),
-    ("desk damaged in lab", "Furniture"),
-    ("whiteboard broken", "Furniture"),
-    ("door not closing properly", "Furniture"),
-    ("window glass broken", "Furniture"),
-    ("locker not opening in hostel", "Furniture"),
-    ("bench broken in library", "Furniture"),
-    ("cupboard handle broken", "Furniture"),
-    ("staircase railing loose", "Furniture"),
-    ("door lock broken in washroom", "Furniture"),
-    # Water / Plumbing
-    ("water cooler not working", "Water / Plumbing"),
-    ("tap leaking in washroom", "Water / Plumbing"),
-    ("no water supply in hostel", "Water / Plumbing"),
-    ("water pipe burst", "Water / Plumbing"),
-    ("drainage blocked", "Water / Plumbing"),
-    ("ro filter not working", "Water / Plumbing"),
-    ("hot water not available", "Water / Plumbing"),
-    ("water tank overflow", "Water / Plumbing"),
-    ("toilet flush not working", "Water / Plumbing"),
-    ("pipeline leaking in lab", "Water / Plumbing"),
+import joblib
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+from train import METRICS_PATH, MODEL_PATH, normalize_text, train_and_evaluate
+from training_data import DEPARTMENT_MAP
+
+CONFIDENCE_THRESHOLD = float(os.environ.get("CONFIDENCE_THRESHOLD", "0.30"))
+
+HIGH_URGENCY_KEYWORDS = [
+    "exam", "practical", "urgent", "immediately", "dangerous", "hazard",
+    "sparking", "sparks", "short circuit", "exposed wire", "live wire",
+    "fire", "smoke", "burnt", "flood", "flooding", "burst", "no power",
+    "no water", "emergency", "critical", "completely broken", "cannot proceed",
+    "overflowing", "leaking",
 ]
 
-CATEGORIES = [
-    "Wi-Fi / Network", "AC / Cooling", "Projector / AV",
-    "Cleanliness", "Electrical", "Furniture", "Water / Plumbing", "Other"
+LOW_URGENCY_KEYWORDS = [
+    "minor", "small", "slightly", "cosmetic", "suggestion", "request",
+    "loose", "creaking", "flickering", "little", "dim",
 ]
 
-DEPARTMENT_MAP = {
-    "Wi-Fi / Network": "IT Department",
-    "Projector / AV": "IT Department",
-    "AC / Cooling": "Maintenance",
-    "Electrical": "Maintenance",
-    "Furniture": "Maintenance",
-    "Water / Plumbing": "Maintenance",
-    "Cleanliness": "Administration",
-    "Other": "Administration",
+CRITICAL_LOCATIONS = ["lab", "seminar", "lecture", "exam", "auditorium", "library"]
+
+POSITIVE_WORDS = {
+    "good", "great", "excellent", "fast", "quick", "quickly", "helpful",
+    "clean", "fixed", "resolved", "awesome", "nice", "satisfied", "polite",
+    "responsive", "prompt", "smooth", "thanks", "thank", "amazing", "best",
+    "sturdy", "working", "happy",
 }
 
-URGENCY_KEYWORDS = {
-    "High": ["exam", "urgent", "immediately", "dangerous", "leakage", "burst",
-             "exposed wire", "sparking", "no power", "fire", "flood", "not working at all",
-             "completely broken", "emergency", "critical"],
-    "Medium": ["slow", "intermittent", "sometimes", "frequently", "not properly",
-               "broken", "not functioning", "stopped working", "issue"],
-    "Low": ["minor", "small", "little", "slightly", "noise", "cosmetic", "dim",
-            "request", "suggestion", "feedback"]
+NEGATIVE_WORDS = {
+    "bad", "poor", "slow", "terrible", "worst", "rude", "broken", "ignored",
+    "delayed", "late", "still", "dirty", "unhelpful", "useless", "awful",
+    "horrible", "disappointed", "waste", "never", "pathetic", "horrendous",
 }
 
-# ── Simple TF-IDF based classifier ───────────────────────────────────────────
-def preprocess(text: str) -> list[str]:
-    text = text.lower()
-    text = re.sub(r'[^\w\s]', ' ', text)
-    stopwords = {'the', 'a', 'an', 'is', 'are', 'was', 'were', 'in', 'on',
-                 'at', 'to', 'for', 'of', 'and', 'or', 'not', 'it', 'its',
-                 'this', 'that', 'my', 'our', 'very', 'has', 'have', 'with'}
-    tokens = [t for t in text.split() if t not in stopwords and len(t) > 1]
-    return tokens
+NEGATIONS = {"not", "no", "never", "hardly", "barely", "didn't", "didnt", "wasn't", "wasnt"}
 
-def build_vocab_and_tfidf():
-    """Build a simple keyword-category score map."""
-    scores = {}  # word -> {category: count}
-    for text, cat in TRAINING_DATA:
-        tokens = preprocess(text)
-        for t in tokens:
-            if t not in scores:
-                scores[t] = {}
-            scores[t][cat] = scores[t].get(cat, 0) + 1
-    return scores
+_MODEL = None
+_METRICS = None
 
-VOCAB_SCORES = build_vocab_and_tfidf()
+
+def get_model():
+    global _MODEL, _METRICS
+    if _MODEL is None:
+        if not os.path.exists(MODEL_PATH) or not os.path.exists(METRICS_PATH):
+            _MODEL, _METRICS = train_and_evaluate()
+        else:
+            _MODEL = joblib.load(MODEL_PATH)
+            with open(METRICS_PATH, "r", encoding="utf-8") as f:
+                _METRICS = json.load(f)
+    return _MODEL
+
+
+def reload_model():
+    global _MODEL, _METRICS
+    _MODEL, _METRICS = train_and_evaluate()
+    return _METRICS
+
+
+def get_metrics():
+    get_model()
+    if _METRICS is None and os.path.exists(METRICS_PATH):
+        with open(METRICS_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return _METRICS
+
+
+def _extract_explainable_keywords(pipeline, norm_text: str, class_idx: int, top_k: int = 4) -> list[str]:
+    """Return top n-grams in the input that positively contributed to the predicted class."""
+    tfidf = pipeline.named_steps["tfidf"]
+    clf = pipeline.named_steps["clf"]
+    vec = tfidf.transform([norm_text])
+    if vec.nnz == 0:
+        return []
+
+    feature_names = tfidf.get_feature_names_out()
+    weights = clf.coef_[class_idx]
+    contributions = []
+    for idx, val in zip(vec.indices, vec.data):
+        score = float(val * weights[idx])
+        if score > 0:
+            contributions.append((feature_names[idx], score))
+
+    contributions.sort(key=lambda x: x[1], reverse=True)
+    return [word for word, _ in contributions[:top_k]]
+
+
+def _detect_priority(text: str, location: str, category: str) -> tuple[str, str, str]:
+    """Determine priority (High/Medium/Low), reason, and SLA estimate."""
+    full_text = f"{text} {location}".lower()
+    loc_lower = location.lower()
+
+    matched_high = [kw for kw in HIGH_URGENCY_KEYWORDS if kw in full_text]
+    if matched_high:
+        return (
+            "High",
+            f"Urgency signal detected ('{matched_high[0]}')",
+            "1–3 hours (High Priority)",
+        )
+
+    if category in ("Electrical", "Water / Plumbing"):
+        return (
+            "High",
+            f"{category} issues carry campus safety/resource risk",
+            "2–4 hours (High Priority)",
+        )
+
+    if any(loc_kw in loc_lower for loc_kw in CRITICAL_LOCATIONS) and category in ("Wi-Fi / Network", "Projector / AV"):
+        return (
+            "High",
+            f"Academic continuity impact in {location}",
+            "1–3 hours (High Priority)",
+        )
+
+    matched_low = [kw for kw in LOW_URGENCY_KEYWORDS if kw in full_text]
+    if matched_low:
+        return (
+            "Low",
+            f"Low-severity indicator ('{matched_low[0]}')",
+            "24–48 hours (Low Priority)",
+        )
+
+    return (
+        "Medium",
+        "Standard priority based on issue category and location",
+        "4–12 hours (Medium Priority)",
+    )
+
 
 def classify(text: str, location: str = "") -> dict:
-    """Classify a complaint text and return structured result."""
-    tokens = preprocess(text)
-    if not tokens:
+    """Classify a campus complaint into category, priority, department + XAI insights."""
+    norm = normalize_text(text)
+    if not norm:
         return {
             "category": "Other",
             "priority": "Medium",
             "department": "Administration",
             "confidence": 0.0,
-            "needs_manual_routing": True
+            "needs_manual_routing": True,
+            "keywords": [],
+            "top_predictions": [],
+            "priority_reason": "Empty or non-descriptive text — requires manual review",
+            "estimated_resolution": "Pending manual triage",
         }
 
-    # Accumulate category scores
-    cat_scores = {c: 0.0 for c in CATEGORIES}
-    for token in tokens:
-        if token in VOCAB_SCORES:
-            for cat, cnt in VOCAB_SCORES[token].items():
-                cat_scores[cat] = cat_scores.get(cat, 0) + cnt
+    pipeline = get_model()
+    tfidf = pipeline.named_steps["tfidf"]
+    vec = tfidf.transform([norm])
 
-    # Remove 'Other' from scoring (only use as fallback)
-    cat_scores_no_other = {k: v for k, v in cat_scores.items() if k != "Other"}
-    
-    total = sum(cat_scores_no_other.values())
-    if total == 0:
-        predicted_cat = "Other"
-        confidence = 0.0
-    else:
-        predicted_cat = max(cat_scores_no_other, key=cat_scores_no_other.get)
-        top_score = cat_scores_no_other[predicted_cat]
-        confidence = round(top_score / total, 2)
+    # Out-of-vocabulary check: avoid guessing when zero known words exist
+    if vec.nnz == 0:
+        priority, reason, eta = _detect_priority(text, location, "Other")
+        return {
+            "category": "Other",
+            "priority": priority,
+            "department": "Administration",
+            "confidence": 0.0,
+            "needs_manual_routing": True,
+            "keywords": [],
+            "top_predictions": [],
+            "priority_reason": "Unrecognized terms — flagged for human routing",
+            "estimated_resolution": eta,
+        }
 
-    # Determine priority
-    full_text = (text + " " + location).lower()
-    priority = "Medium"
-    for level in ["High", "Low", "Medium"]:
-        for kw in URGENCY_KEYWORDS[level]:
-            if kw in full_text:
-                priority = level
-                break
-        else:
-            continue
-        break
+    probs = pipeline.predict_proba([norm])[0]
+    classes = pipeline.classes_
+    ranked_indices = np.argsort(probs)[::-1]
 
-    # Category-based priority boost
-    if predicted_cat in ("Electrical", "Water / Plumbing") and priority == "Medium":
-        priority = "High"
+    best_idx = int(ranked_indices[0])
+    best_cat = str(classes[best_idx])
+    best_conf = round(float(probs[best_idx]), 2)
 
-    needs_manual = confidence < 0.25
+    top_predictions = [
+        {"category": str(classes[i]), "confidence": round(float(probs[i]), 2)}
+        for i in ranked_indices[:3]
+    ]
+
+    needs_manual = best_conf < CONFIDENCE_THRESHOLD
+    final_cat = "Other" if needs_manual else best_cat
+    keywords = _extract_explainable_keywords(pipeline, norm, best_idx, top_k=4)
+    priority, priority_reason, eta = _detect_priority(text, location, final_cat)
 
     return {
-        "category": predicted_cat,
+        "category": final_cat,
         "priority": priority,
-        "department": DEPARTMENT_MAP.get(predicted_cat, "Administration"),
-        "confidence": confidence,
-        "needs_manual_routing": needs_manual
+        "department": DEPARTMENT_MAP.get(final_cat, "Administration"),
+        "confidence": best_conf,
+        "needs_manual_routing": needs_manual,
+        "keywords": keywords,
+        "top_predictions": top_predictions,
+        "priority_reason": priority_reason if not needs_manual else "Low AI confidence — pending admin review",
+        "estimated_resolution": eta if not needs_manual else "Pending manual triage",
     }
 
 
-if __name__ == "__main__":
-    # Quick self-test
-    tests = [
-        ("WiFi is not working in Block A lab", "Lab"),
-        ("AC stopped working, room is very hot during exam", "Classroom"),
-        ("Projector screen is blank, lecture cannot proceed", "Lecture Hall"),
-        ("Washroom on 2nd floor is dirty and smells bad", "Washroom"),
-        ("Electric switch sparking, dangerous", "Hostel Room"),
-        ("Chair broken in library", "Library"),
-        ("Water cooler not working, no drinking water", "Common Area"),
-        ("Some random vague issue", ""),
-    ]
-    for text, loc in tests:
-        result = classify(text, loc)
-        print(f"Text: {text!r}")
-        print(f"  -> {result}")
-        print()
+def find_similar(text: str, location: str = "", candidates: list[dict] = None, threshold: float = 0.35) -> list[dict]:
+    """Detect potential duplicate/similar open complaints via TF-IDF cosine similarity."""
+    if not candidates:
+        return []
+
+    query_norm = normalize_text(text)
+    if not query_norm:
+        return []
+
+    cand_norms = [normalize_text(c.get("text", "")) for c in candidates]
+    corpus = [query_norm] + cand_norms
+
+    vec = TfidfVectorizer(ngram_range=(1, 2))
+    matrix = vec.fit_transform(corpus)
+    sims = cosine_similarity(matrix[0:1], matrix[1:]).flatten()
+
+    matches = []
+    loc_lower = (location or "").lower().strip()
+    for idx, sim in enumerate(sims):
+        c = candidates[idx]
+        score = float(sim)
+        # Small contextual boost if reported in the exact same location
+        if loc_lower and loc_lower == (c.get("location") or "").lower().strip() and score >= 0.22:
+            score = min(1.0, score + 0.15)
+
+        if score >= threshold:
+            matches.append({
+                "id": c.get("id"),
+                "text": c.get("text"),
+                "category": c.get("category"),
+                "status": c.get("status"),
+                "location": c.get("location"),
+                "similarity": round(score, 2),
+            })
+
+    matches.sort(key=lambda m: m["similarity"], reverse=True)
+    return matches[:3]
+
+
+def analyze_sentiment(text: str, rating: int | None = None) -> dict:
+    """Negation-aware sentiment analyzer fused with numeric star rating."""
+    tokens = re.findall(r"[a-z']+", (text or "").lower())
+    pos_hits = 0
+    neg_hits = 0
+    for i, tok in enumerate(tokens):
+        negated = i > 0 and tokens[i - 1] in NEGATIONS
+        if tok in POSITIVE_WORDS:
+            if negated:
+                neg_hits += 1
+            else:
+                pos_hits += 1
+        elif tok in NEGATIVE_WORDS:
+            if negated:
+                pos_hits += 1
+            else:
+                neg_hits += 1
+
+    text_score = 0.0
+    if pos_hits + neg_hits > 0:
+        text_score = (pos_hits - neg_hits) / (pos_hits + neg_hits)
+
+    if rating is not None:
+        rating_score = (float(rating) - 3.0) / 2.0  # maps 1..5 -> -1.0..+1.0
+        combined = round((0.6 * text_score + 0.4 * rating_score) if tokens else rating_score, 2)
+    else:
+        combined = round(text_score, 2)
+
+    if combined >= 0.2:
+        label = "Positive"
+    elif combined <= -0.2:
+        label = "Negative"
+    else:
+        label = "Neutral"
+
+    return {"label": label, "score": combined}

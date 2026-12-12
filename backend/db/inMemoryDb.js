@@ -35,7 +35,7 @@ const SALT = bcrypt.genSaltSync(10);
 const users = [
   {
     id: 'user-1',
-    name: 'Daksh Joshi',
+    name: 'Ayush Malik',
     email: 'student@kiet.edu',
     passwordHash: bcrypt.hashSync('student123', SALT),
     role: 'student',

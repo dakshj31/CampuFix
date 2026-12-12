@@ -25,12 +25,14 @@ export default function Analytics() {
   const deptData = Object.entries(data.byDept).map(([k, v]) => ({ name: k, count: v }));
   const statusData = Object.entries(data.byStatus).map(([k, v]) => ({ name: k, value: v }));
   const priorityData = Object.entries(data.byPriority).map(([k, v]) => ({ name: k, count: v }));
+  const sentimentData = Object.entries(data.sentimentBreakdown || {}).map(([k, v]) => ({ name: k, value: v })).filter(s => s.value > 0);
+  const locationData = data.topLocations || [];
 
   return (
     <div>
       <div className="page-header">
-        <div className="page-title">📊 Analytics Dashboard</div>
-        <div className="page-subtitle">Campus complaint trends and resolution performance</div>
+        <div className="page-title">📊 Analytics & Insights Dashboard</div>
+        <div className="page-subtitle">Real-time campus complaint trends, hotspot locations, SLA metrics, and AI sentiment</div>
       </div>
 
       {/* KPI cards */}
@@ -40,7 +42,7 @@ export default function Analytics() {
           <div className="stat-label">Total Complaints</div>
         </div>
         <div className="stat-card">
-          <div className="stat-value" style={{ color: '#dc2626' }}>{data.byStatus?.Submitted || 0}</div>
+          <div className="stat-value" style={{ color: '#64748b' }}>{data.byStatus?.Submitted || 0}</div>
           <div className="stat-label">Pending (Submitted)</div>
         </div>
         <div className="stat-card">
@@ -50,6 +52,14 @@ export default function Analytics() {
         <div className="stat-card">
           <div className="stat-value" style={{ color: '#16a34a' }}>{data.byStatus?.Resolved || 0}</div>
           <div className="stat-label">Resolved</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value" style={{ color: '#dc2626' }}>{data.overdueCount || 0}</div>
+          <div className="stat-label">Overdue</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-value" style={{ color: '#4f46e5' }}>{data.aiRoutingAccuracy ?? 100}%</div>
+          <div className="stat-label">AI Auto-Route Accuracy</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ color: '#f59e0b' }}>{data.avgRating ? `${data.avgRating}/5` : '–'}</div>
@@ -62,7 +72,6 @@ export default function Analytics() {
       </div>
 
       <div className="chart-row">
-        {/* Category bar chart */}
         <div className="card">
           <div className="card-title">Complaints by Category</div>
           <ResponsiveContainer width="100%" height={260}>
@@ -76,13 +85,12 @@ export default function Analytics() {
           </ResponsiveContainer>
         </div>
 
-        {/* Status pie */}
         <div className="card">
           <div className="card-title">Status Distribution</div>
           <ResponsiveContainer width="100%" height={260}>
             <PieChart>
-              <Pie data={statusData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={90} label={({ name, value }) => `${name}: ${value}`}>
-                {statusData.map((_, i) => <Cell key={i} fill={['#9ca3af', '#d97706', '#16a34a'][i] || COLORS[i]} />)}
+              <Pie data={statusData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={88} label={({ name, value }) => `${name}: ${value}`}>
+                {statusData.map((_, i) => <Cell key={i} fill={['#64748b', '#d97706', '#16a34a'][i] || COLORS[i]} />)}
               </Pie>
               <Legend />
               <Tooltip />
@@ -92,10 +100,9 @@ export default function Analytics() {
       </div>
 
       <div className="chart-row">
-        {/* Priority bar */}
         <div className="card">
           <div className="card-title">Complaints by Priority</div>
-          <ResponsiveContainer width="100%" height={200}>
+          <ResponsiveContainer width="100%" height={220}>
             <BarChart data={priorityData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="name" />
@@ -110,10 +117,9 @@ export default function Analytics() {
           </ResponsiveContainer>
         </div>
 
-        {/* Department bar */}
         <div className="card">
-          <div className="card-title">Complaints by Department</div>
-          <ResponsiveContainer width="100%" height={200}>
+          <div className="card-title">Workload by Department</div>
+          <ResponsiveContainer width="100%" height={220}>
             <BarChart data={deptData}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="name" tick={{ fontSize: 11 }} />
@@ -122,6 +128,43 @@ export default function Analytics() {
               <Bar dataKey="count" fill="#7c3aed" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
+        </div>
+      </div>
+
+      <div className="chart-row">
+        <div className="card">
+          <div className="card-title">📍 Top Campus Issue Hotspots</div>
+          <ResponsiveContainer width="100%" height={230}>
+            <BarChart data={locationData} layout="vertical" margin={{ left: 15 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis type="number" allowDecimals={false} />
+              <YAxis dataKey="name" type="category" width={155} tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Bar dataKey="count" fill="#0891b2" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="card">
+          <div className="card-title">🤖 Feedback AI Sentiment Breakdown</div>
+          {sentimentData.length === 0 ? (
+            <div className="empty-state">No student feedback submitted yet.</div>
+          ) : (
+            <ResponsiveContainer width="100%" height={230}>
+              <PieChart>
+                <Pie data={sentimentData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, value }) => `${name}: ${value}`}>
+                  {sentimentData.map((entry, i) => (
+                    <Cell
+                      key={i}
+                      fill={entry.name === 'Positive' ? '#16a34a' : entry.name === 'Negative' ? '#dc2626' : '#64748b'}
+                    />
+                  ))}
+                </Pie>
+                <Legend />
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
     </div>
